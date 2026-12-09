@@ -9,6 +9,7 @@ export class LoadPanel {
     this.build();
     this.describeScript();
     this.setPaused(false);
+    this.refreshBudgetStatus();
   }
 
   build() {
@@ -99,8 +100,41 @@ export class LoadPanel {
         cap: cap.valueAsNumber, reserve: reserve.valueAsNumber
       }));
     });
-    details.append(element(doc, "summary", { text: "Frame budget" }), form);
+    this.budgetStatus = element(doc, "p", {
+      className: "muted small budget-status",
+      attributes: { id: "budget-status", role: "status" }
+    });
+    const note = element(doc, "p", {
+      className: "muted small",
+      text: "The reserve adapts only to measured proof-page draws. Pulses and long tasks never raise it; simple proofs restore the normal budget."
+    });
+    details.append(element(doc, "summary", { text: "Frame budget" }), form, this.budgetStatus, note);
     return details;
+  }
+
+  updateBudget(adjustment) {
+    this.refreshBudgetStatus(adjustment);
+  }
+
+  refreshBudgetStatus(adjustment = null) {
+    if (!this.budgetStatus || typeof this.controller.budgetState !== "function") return;
+    const state = this.controller.budgetState();
+    const quota = state.current;
+    let trigger = "";
+    const cause = adjustment?.cause;
+    if (cause?.status === "proof-draw" && cause.proof) {
+      const proof = cause.proof;
+      trigger = " · triggered by " + proof.story + " r" + proof.revision +
+        " p" + proof.page + " measured " + proof.duration + " ms";
+    } else if (cause?.status === "manual") {
+      trigger = " · manual baseline";
+    } else if (cause?.status === "unknown") {
+      trigger = " · trigger unknown (no draw evidence)";
+    }
+    this.budgetStatus.textContent = "Effective " + state.level + ": cap " + quota.cap +
+      " ms · reserve " + quota.reserve + " ms · " + quota.maxSlices +
+      " slices/frame" + trigger;
+    this.budgetStatus.dataset.level = state.level;
   }
 
   attempt(action) {

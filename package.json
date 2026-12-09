@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node tools/build.js",
     "start": "node tools/serve.js",
-    "test": "node --test tests/unit.test.js",
+    "test": "node --test tests/unit.test.js tests/draw-budget.test.js",
     "test:browser": "node --test tests/browser.test.js",
     "check": "npm run build && npm test && npm run test:browser"
   }

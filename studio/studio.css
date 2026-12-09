@@ -581,3 +581,60 @@
     outline: none;
   }
 }
+
+@layer trace {
+  #budget-audit {
+    display: grid;
+    gap: .45rem;
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: .7rem .8rem;
+    background: #fbfaf5;
+  }
+
+  #budget-audit h3 {
+    margin: 0;
+  }
+
+  .budget-state {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .budget-state[data-level="elevated"] {
+    color: #8a5a12;
+  }
+
+  .budget-state[data-level="heavy"] {
+    color: #9a4a12;
+    font-weight: 650;
+  }
+
+  .budget-state[data-level="critical"] {
+    color: #8e251b;
+    font-weight: 700;
+  }
+
+  .budget-status[data-level="elevated"] {
+    color: #8a5a12;
+  }
+
+  .budget-status[data-level="heavy"],
+  .budget-status[data-level="critical"] {
+    color: #8e251b;
+    font-weight: 650;
+  }
+
+  .trigger-proof {
+    color: #6d2452;
+  }
+
+  .trigger-unknown {
+    color: #8e251b;
+    font-style: italic;
+  }
+
+  #budget-audit table + p {
+    margin-block-start: .2rem;
+  }
+}

@@ -1,7 +1,7 @@
-import { Cadence, FrameBudget } from "./budget.js";
+import { Cadence, FrameBudget, BUDGET_LIMITS } from "./budget.js";
 import { FrameQueue } from "./queue.js";
 
-const maxSteps = 64;
+const defaultMaxSlices = 64;
 
 export function browserClock(window) {
   return {
@@ -20,6 +20,13 @@ export class FrameDriver {
   constructor(clock, config) {
     this.clock = clock;
     this.budget = new FrameBudget(config);
+    const configuredSlices = config?.maxSlices ?? defaultMaxSlices;
+    if (!Number.isFinite(configuredSlices) ||
+      configuredSlices < BUDGET_LIMITS.maxSlices.min ||
+      configuredSlices > BUDGET_LIMITS.maxSlices.max) {
+      throw new RangeError("Frame slice ceiling must be 1–64");
+    }
+    this.maxSlices = configuredSlices;
     this.cadence = new Cadence();
     this.queue = new FrameQueue();
     this.frame = 0;
@@ -84,10 +91,19 @@ export class FrameDriver {
     const start = this.clock.now();
     const cadence = this.cadence.observe(stamp);
     const window = this.budget.open(cadence.period, start);
+    // Quota in effect for this frame. Adaptation applied mid-frame (for
+    // example from a proof mount inside a commit slice) takes effect on the
+    // next frame, exactly like the opened window limit.
+    const quota = {
+      cap: this.budget.cap,
+      reserve: this.budget.reserve,
+      maxSlices: this.maxSlices,
+      limit: window.limit
+    };
     const slices = [];
     let stop = "empty";
     try {
-      while (this.queue.size && slices.length < maxSteps) {
+      while (this.queue.size && slices.length < this.maxSlices) {
         const ticket = this.queue.next(frame, () => true);
         if (!ticket) {
           stop = "next-frame";
@@ -128,7 +144,7 @@ export class FrameDriver {
           break;
         }
       }
-      if (this.queue.size && slices.length === maxSteps) stop = "step-limit";
+      if (this.queue.size && slices.length === this.maxSlices) stop = "step-limit";
     } finally {
       const end = this.clock.now();
       if (!this.queue.size) this.cadence.markIdle();
@@ -141,6 +157,7 @@ export class FrameDriver {
         ...cadence,
         limit: window.limit,
         deadline: window.deadline,
+        quota,
         slices,
         stop,
         pending: this.queue.size

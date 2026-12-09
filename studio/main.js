@@ -28,7 +28,8 @@ const proof = new ProofPanel(
   controller.preview,
   controller.shelf,
   notify,
-  (event, edition, page) => controller.mounted(event, edition, page)
+  (event, edition, page) => controller.mounted(event, edition, page),
+  (fields, mount) => controller.recordProofDraw(fields, mount)
 );
 const load = new LoadPanel(document.getElementById("load-panel"), controller, sequences);
 const trace = new TracePanel(document.getElementById("trace-panel"), controller);
@@ -38,6 +39,7 @@ const unsubscribe = controller.subscribe(event => {
   trace.invalidate();
   if (event.type === "replay") load.updateReplay(event.replay);
   if (event.type.startsWith("load")) load.updateLoad(event);
+  if (event.type === "budget-adjustment") load.updateBudget(event);
   if (event.type === "focus" || event.type === "edit") {
     title.textContent = controller.desk.get().title;
   }

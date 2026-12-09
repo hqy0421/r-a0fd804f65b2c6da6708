@@ -27,7 +27,7 @@ export function paintPage(document, page) {
 }
 
 export class ProofPanel {
-  constructor(root, desk, coordinator, shelf, notify, mounted) {
+  constructor(root, desk, coordinator, shelf, notify, mounted, recordDraw = null) {
     this.root = root;
     this.document = root.ownerDocument;
     this.desk = desk;
@@ -35,6 +35,7 @@ export class ProofPanel {
     this.shelf = shelf;
     this.notify = notify;
     this.mounted = mounted;
+    this.recordDraw = recordDraw;
     this.navigator = new ProofNavigator();
     this.openKey = null;
     this.shownPage = undefined;
@@ -176,7 +177,19 @@ export class ProofPanel {
       this.stage.dataset.story = edition.id;
       this.stage.dataset.revision = edition.revision;
       this.stage.dataset.page = page.number;
-      this.stage.replaceChildren(paintPage(this.document, page));
+      const mountProof = () => this.stage.replaceChildren(paintPage(this.document, page));
+      if (typeof this.recordDraw === "function") {
+        this.recordDraw({
+          story: edition.id,
+          revision: edition.revision,
+          page: page.number,
+          proofKey: this.navigator.activeKey ?? null,
+          lines: page.lines.length,
+          nodes: page.lines.length + 2
+        }, mountProof);
+      } else {
+        mountProof();
+      }
       this.mounted(event, edition, page.number);
     } else {
       delete this.stage.dataset.story;

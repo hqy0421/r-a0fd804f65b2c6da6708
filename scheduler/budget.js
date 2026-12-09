@@ -1,5 +1,21 @@
 const initialPeriod = 1000 / 60;
 
+export const BUDGET_LIMITS = Object.freeze({
+  cap: { min: 1, max: 22 },
+  reserve: { min: 0, max: 12 },
+  maxSlices: { min: 1, max: 64 }
+});
+
+export function validateBudgetConfig({ cap, reserve } = {}) {
+  if (!Number.isFinite(cap) || cap < BUDGET_LIMITS.cap.min || cap > BUDGET_LIMITS.cap.max) {
+    throw new RangeError("Frame work cap must be 1–22 ms");
+  }
+  if (!Number.isFinite(reserve) || reserve < BUDGET_LIMITS.reserve.min || reserve > BUDGET_LIMITS.reserve.max) {
+    throw new RangeError("Paint reserve must be 0–12 ms");
+  }
+  return { cap, reserve };
+}
+
 export class Cadence {
   constructor() {
     this.previous = null;
@@ -43,12 +59,7 @@ export class FrameBudget {
   }
 
   configure({ cap = 8, reserve = 3 } = {}) {
-    if (!Number.isFinite(cap) || cap < 1 || cap > 22) {
-      throw new RangeError("Frame work cap must be 1–22 ms");
-    }
-    if (!Number.isFinite(reserve) || reserve < 0 || reserve > 12) {
-      throw new RangeError("Paint reserve must be 0–12 ms");
-    }
+    validateBudgetConfig({ cap, reserve });
     this.cap = cap;
     this.reserve = reserve;
   }

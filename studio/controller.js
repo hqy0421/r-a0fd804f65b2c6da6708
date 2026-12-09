@@ -4,9 +4,11 @@ import { TextMeter } from "../layout/measure.js";
 import { PreviewCoordinator } from "../preview/coordinator.js";
 import { ProofShelf } from "../preview/proofs.js";
 import { FrameDriver, browserClock } from "../scheduler/driver.js";
+import { DrawBudgetGovernor } from "../scheduler/governor.js";
 import { FrameLedger } from "../timing/ledger.js";
 import { MainThreadLoad } from "../timing/load.js";
 import { BrowserObserver } from "../timing/observer.js";
+import { measureProofDraw } from "../timing/proof-draw.js";
 import { PresentationWatch } from "../timing/presentation.js";
 
 function timerClock(window) {
@@ -27,6 +29,12 @@ export class StudioController {
     this.preview = new PreviewCoordinator(this.desk, this.driver, this.meter);
     this.shelf = new ProofShelf();
     this.ledger = new FrameLedger();
+    this.governor = new DrawBudgetGovernor({
+      apply: quota => {
+        this.driver.budget.configure({ cap: quota.cap, reserve: quota.reserve });
+        this.driver.maxSlices = quota.maxSlices;
+      }
+    });
     this.listeners = new Set();
     this.observer = new BrowserObserver(window, entry => {
       this.ledger.browser(entry);
@@ -109,8 +117,30 @@ export class StudioController {
   }
 
   configure(config) {
-    this.driver.budget.configure(config);
-    this.mark("budget", this.clock.now(), config);
+    const at = this.clock.now();
+    const adjustment = this.governor.setBaseline(config, this.driver.frame, at);
+    this.ledger.recordAdjustment(adjustment);
+    this.mark("budget", at, { cap: adjustment.to.cap, reserve: adjustment.to.reserve });
+    this.emit(adjustment);
+  }
+
+  /**
+   * Time a proof page mount and feed the measured cost into the draw-adaptive
+   * budget. This is the ONLY entry point that can move the reserve/slice quota;
+   * pulse workloads and browser long-task observations never call it.
+   */
+  recordProofDraw(fields, mount) {
+    const { draw } = measureProofDraw(this.clock, { frame: this.driver.frame, ...fields }, mount);
+    const adjustment = this.governor.observeDraw(draw, this.driver.frame);
+    this.ledger.recordDraw(draw);
+    if (adjustment) this.ledger.recordAdjustment(adjustment);
+    this.emit({ type: "proof-draw", draw });
+    if (adjustment) this.emit(adjustment);
+    return draw;
+  }
+
+  budgetState() {
+    return this.governor.snapshot();
   }
 
   runReplay(script, rate) {
@@ -130,6 +160,7 @@ export class StudioController {
   }
 
   clear() {
+    this.governor.reset();
     this.ledger.reset(this.clock.now(), this.driver.frame);
   }
 
@@ -145,7 +176,8 @@ export class StudioController {
     return {
       queue: this.driver.queue.snapshot(),
       metrics: this.meter.stats(),
-      support: this.observer.support
+      support: this.observer.support,
+      budget: this.governor.snapshot()
     };
   }
 

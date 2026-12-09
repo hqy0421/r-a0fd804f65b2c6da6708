@@ -24,6 +24,42 @@ Open http://127.0.0.1:4343 in Chrome or Edge. Set `FRAMEQUEUE_PORT` before start
 
 The trace labels refresh gaps as estimates. Browser first-paint entries describe startup and the long animation frame API covers long frames. A page checkpoint uses two successive rAF callbacks as evidence that the mounted page remained current across a rendering opportunity. Chromium's actual compositor events can be inspected separately in the browser probe. The app retains manuscripts and signed proofs in the current session.
 
+## Draw-adaptive frame quota
+
+A fixed draw reserve leaves complex proof mounts to steal frame time from the rest of the queue. The frame quota is now decided by the **actual measured cost of mounting a proof page**: `studio/proof-panel.js` times the real `replaceChildren(paintPage(...))` mount in `timing/proof-draw.js`, and `studio/controller.js` feeds that canonical `proof-draw` record to `scheduler/governor.js` — the only input that can move the quota.
+
+The governor keeps an EMA (weight 0.6) of measured mount milliseconds with hysteretic bands:
+
+| Level | Enter / exit (ms EMA) | cap | reserve | max slices / frame |
+| --- | --- | --- | --- | --- |
+| `normal` | — | 8 | 3 | 64 |
+| `elevated` | 1.6 / 1.1 | 7 | 5 | 6 |
+| `heavy` | 3.8 / 2.7 | 6 | 8 | 4 |
+| `critical` | 7.5 / 5.6 | 5 | 11 | 2 |
+
+A run of at least two strictly rising measured costs with the last sample at/above 1.6 ms escalates one extra notch ("complex drafts keep getting more expensive"). Raising the reserve keeps painting time inside the frame, while shrinking the work cap and the per-frame cooperative slice ceiling reduces same-frame preemption by layout work. The quota snapshot is captured when a frame opens, so a decision made from a mount inside a commit slice takes effect on the next emitted frame (`effectiveFrame = decision frame + 1`). Mounting simple proofs decays the EMA through the exit bands and returns the quota to the ordinary baseline `{cap: 8, reserve: 3, maxSlices: 64}`. The **Work cap** / **Paint reserve** form in Workload sets a new manual baseline and restarts adaptive state; **Clear trace** resets the governor and the diagnostic ledgers.
+
+Isolation is by construction: BrowserObserver long-task entries, the main-thread pulse generator (`timing/load.js`), and replay timers never call the governor. `observeDraw` also rejects anything that is not a canonical `evidence: "measured"` record with a finite non-negative duration, so unrelated workloads or guessed timings cannot raise the reserve. Policy bands, rise escalation, hysteresis, recovery, the evidence guard, manual baselines and pulse isolation are covered by `tests/draw-budget.test.js`.
+
+### Frame trace audit
+
+- The chart draws purple diamonds on the frames that contain measured proof mounts.
+- The stats row adds **Proof draws**, **Draw p90** and **Budget mode**; the Workload panel shows the live quota line with the exact proof citation that set it (`story r<revision> p<page> measured <ms>`).
+- **Draw-adaptive frame quota** contains two tables: *Quota changes by emitted frame* (frame number, limit/cap/reserve/slices before → after, and the trigger cell) and *Budget decisions* (decision frame, effective frame, level, quota deltas, trigger). Proof triggers are purple and cite the draw id and proof coordinates; unmatched changes are marked `unknown` in red.
+- Selecting a frame shows its quota snapshot and a **Proof drawing (measured mounts)** table (story, revision, page, line count, mount cost, evidence) separate from the ordinary task-slice table.
+
+### Downloaded JSON
+
+**Download JSON** writes `framequeue-trace.json` with the existing trace plus:
+
+- `draws[]` — every measured mount: `id`, `type: "proof-draw"`, `evidence: "measured"`, `basis: "proof-page-mount"`, `at`, tagged `frame`, and `story/revision/page/proofKey/lines/nodes/duration`.
+- `budgetAdjustments[]` — every governor decision: `id`, `frame`, `effectiveFrame`, `level`, `from`, `to`, `policy` (`ema`, `riseStreak`, `drawId`), and `cause`.
+- `quotaChanges[]` — one row per emitted frame whose quota actually changed, with `changed[]`, partial `from`/`to` slices, full `quotaFrom`/`quotaTo` snapshots, `limitFrom`/`limitTo`, `adjustmentId`, and `trigger`.
+- `trigger.status` is `"proof-draw"` (with the exact proof and measured duration), `"manual"` (the form config), or `"unknown"` with a reason when no adjustment/draw evidence matches the change.
+- `budget` is the live governor snapshot (`level`, `baseline`, `current`, `ema`, `riseStreak`, `drawCount`); `summary.draws`, `summary.drawTime` and `summary.drawCost` (median/p90/max) summarize the evidence.
+
+Thresholds are calibrated for ordinary desktop/CI machines where complex proofs mount dozens of line nodes. On a very fast unthrottled machine, small pages may measure well under a millisecond and leave the quota at normal; the band logic itself is exercised deterministically with synthetic durations in the unit tests, and the browser probe drives the full chain with CPU throttling plus maximum-density pages.
+
 ## Check the baseline
 
 ```powershell

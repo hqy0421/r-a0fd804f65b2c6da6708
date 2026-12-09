@@ -2,7 +2,8 @@ const colors = {
   input: "#006757",
   proof: "#315b83",
   background: "#809468",
-  other: "#beb5a3"
+  other: "#beb5a3",
+  draw: "#8a2f6b"
 };
 
 export class FrameChart {
@@ -11,15 +12,24 @@ export class FrameChart {
     this.context = canvas.getContext("2d");
     this.select = select;
     this.frames = [];
+    this.drawsByFrame = new Map();
     this.selection = null;
     this.box = null;
     this.canvas.addEventListener("click", event => this.click(event));
     this.canvas.addEventListener("keydown", event => this.key(event));
   }
 
-  update(frames, selection) {
+  update(frames, selection, draws = []) {
     this.frames = frames.slice(-45);
     this.selection = selection;
+    this.drawsByFrame = new Map();
+    for (const draw of draws) {
+      if (!Number.isInteger(draw.frame)) continue;
+      const entry = this.drawsByFrame.get(draw.frame) ?? { count: 0, cost: 0 };
+      entry.count++;
+      entry.cost += Number.isFinite(draw.duration) ? draw.duration : 0;
+      this.drawsByFrame.set(draw.frame, entry);
+    }
     this.draw();
   }
 
@@ -57,7 +67,8 @@ export class FrameChart {
     for (const [index, frame] of this.frames.entries()) {
       const left = x + index * bar;
       const budgetY = y + height - frame.limit * scale;
-      this.drawFrame(ctx, frame, left, y + height, bar, scale);
+      const stackTop = this.drawFrame(ctx, frame, left, y + height, bar, scale);
+      this.drawDrawMarker(ctx, frame, left + (bar - 2) / 2 + 1, stackTop, y);
       if (previous !== null) {
         ctx.strokeStyle = "#765117";
         ctx.beginPath();
@@ -89,6 +100,7 @@ export class FrameChart {
       ctx.fillRect(left + 1, cursor, width, height);
       used += elapsed;
     }
+    const stackTop = cursor;
     const remainder = Math.max(0, frame.end - frame.start - used) * scale;
     ctx.fillStyle = colors.other;
     ctx.fillRect(left + 1, cursor - remainder, width, remainder);
@@ -96,6 +108,25 @@ export class FrameChart {
       ctx.fillStyle = "#b34e31";
       ctx.fillRect(left + 1, bottom + 4, width, 4);
     }
+    return stackTop;
+  }
+
+  drawDrawMarker(ctx, frame, centerX, stackTop, topBound) {
+    const entry = this.drawsByFrame.get(frame.frame);
+    if (!entry) return;
+    const radius = Math.min(6, 3.2 + Math.log1p(entry.count) * 1.1);
+    const centerY = Math.max(topBound + radius + 1, stackTop - radius - 3);
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY - radius);
+    ctx.lineTo(centerX + radius, centerY);
+    ctx.lineTo(centerX, centerY + radius);
+    ctx.lineTo(centerX - radius, centerY);
+    ctx.closePath();
+    ctx.fillStyle = colors.draw;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255,250,245,0.9)";
+    ctx.stroke();
   }
 
   click(event) {
