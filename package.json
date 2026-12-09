@@ -1,0 +1,14 @@
+{
+  "name": "frame-queue",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node tools/build.js",
+    "start": "node tools/serve.js",
+    "test": "node --test tests/unit.test.js",
+    "test:browser": "node --test tests/browser.test.js",
+    "check": "npm run build && npm test && npm run test:browser"
+  }
+}

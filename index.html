@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="FrameQueue page proof and browser frame workbench">
+    <title>FrameQueue · Proof desk</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./studio/studio.css">
+    <script type="module" src="./studio/main.js"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <a class="wordmark" href="./">FrameQueue<span>Proof desk</span></a>
+      <span id="focused-story"></span>
+      <nav aria-label="Workbench sections">
+        <a href="#editor-panel">Manuscript</a>
+        <a href="#proof-panel">Proof</a>
+        <a href="#trace-panel">Trace</a>
+      </nav>
+    </header>
+    <main>
+      <div class="issue-header">
+        <h1>Field Notes <span>Issue 13</span></h1>
+        <p id="studio-status" role="status"></p>
+      </div>
+      <section class="panel" id="issue-panel" aria-label="Issue stories"></section>
+      <div class="desk-grid">
+        <div class="side">
+          <section class="panel" id="editor-panel" aria-label="Manuscript editor"></section>
+          <section class="panel" id="load-panel" aria-label="Workload controls"></section>
+        </div>
+        <section class="panel" id="proof-panel" aria-label="Proof and signing"></section>
+      </div>
+      <section class="panel" id="trace-panel" aria-label="Frame trace and queue"></section>
+    </main>
+  </body>
+</html>
